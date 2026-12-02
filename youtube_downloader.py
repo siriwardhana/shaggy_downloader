@@ -38,6 +38,10 @@ VIDEO_QUALITIES = {
     "360p": "bestvideo[height<=360]+bestaudio/best[height<=360]",
 }
 
+# Browsers yt-dlp can pull cookies from, to get past YouTube's
+# "Sign in to confirm you're not a bot" check. "None" = don't use cookies.
+BROWSER_OPTIONS = ["None", "Chrome", "Edge", "Firefox", "Brave", "Opera"]
+
 # label -> (codec, preferred_quality or None for "keep original")
 AUDIO_QUALITIES = {
     "MP3 - 320 kbps": ("mp3", "320"),
@@ -58,6 +62,7 @@ class DownloaderApp(tk.Tk):
         self.mode = tk.StringVar(value="video")
         self.video_quality = tk.StringVar(value=list(VIDEO_QUALITIES)[0])
         self.audio_quality = tk.StringVar(value=list(AUDIO_QUALITIES)[0])
+        self.browser = tk.StringVar(value=BROWSER_OPTIONS[0])
         self.status = tk.StringVar(value="Paste a YouTube link to begin.")
 
         self._build_ui()
@@ -118,6 +123,21 @@ class DownloaderApp(tk.Tk):
             side="left", padx=(6, 0)
         )
 
+        cookie_frame = ttk.LabelFrame(
+            self, text='Browser cookies (fixes "Sign in to confirm you\'re not a bot")'
+        )
+        cookie_frame.pack(fill="x", **pad)
+        ttk.OptionMenu(
+            cookie_frame, self.browser, BROWSER_OPTIONS[0], *BROWSER_OPTIONS
+        ).pack(fill="x", padx=10, pady=6)
+        ttk.Label(
+            cookie_frame,
+            text="Pick the browser you're logged into YouTube with. Close that\n"
+                 "browser first if the download fails with a cookie-database error.",
+            foreground="#666",
+            justify="left",
+        ).pack(fill="x", padx=10, pady=(0, 6))
+
         self.progress = ttk.Progressbar(self, mode="determinate", maximum=100)
         self.progress.pack(fill="x", **pad)
 
@@ -137,6 +157,12 @@ class DownloaderApp(tk.Tk):
             self.video_quality_menu.pack(fill="x", padx=10, pady=6)
         else:
             self.audio_quality_menu.pack(fill="x", padx=10, pady=6)
+
+    def _cookie_opts(self):
+        choice = self.browser.get()
+        if choice == "None":
+            return {}
+        return {"cookiesfrombrowser": (choice.lower(),)}
 
     def browse_dir(self):
         chosen = filedialog.askdirectory(initialdir=self.output_dir.get())
@@ -160,7 +186,9 @@ class DownloaderApp(tk.Tk):
 
         def worker():
             try:
-                with yt_dlp.YoutubeDL({"quiet": True, "skip_download": True}) as ydl:
+                opts = {"quiet": True, "skip_download": True}
+                opts.update(self._cookie_opts())
+                with yt_dlp.YoutubeDL(opts) as ydl:
                     info = ydl.extract_info(url, download=False)
                 duration = info.get("duration") or 0
                 mins, secs = divmod(int(duration), 60)
@@ -238,6 +266,7 @@ class DownloaderApp(tk.Tk):
                     "quiet": True,
                     "noprogress": True,
                 }
+            ydl_opts.update(self._cookie_opts())
 
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
